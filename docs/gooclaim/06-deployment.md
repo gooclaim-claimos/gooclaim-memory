@@ -18,20 +18,34 @@ running container for provider keys.
    git-tracked files, for example from `git archive`; never copy a local `.env`).
 3. Keep the instance's own `server/.env` (mode 600). It holds the gateway key, Postgres
    password, `JWT_SECRET` and `ADMIN_API_KEY`, and must not be committed or printed.
-4. From `server/`: `docker compose up -d --build`.
-   The `mem0` service runs `alembic upgrade head` before uvicorn, so app-database
-   migrations apply on start.
-5. Verify (see [07-operations](07-operations.md)): API `/docs` answers, `GET /configure`
-   shows the gateway base URL and gateway model aliases, the memory MCP's `/ready` is
-   healthy.
+4. From `server/`: `docker compose up -d --build`. The source is baked into the one
+   image (`server/Dockerfile`); nothing is mounted over it, so every code change needs this
+   rebuild. The `mem0` service waits for Postgres, then runs `alembic upgrade head` before
+   uvicorn, so app-database migrations apply on start.
+5. Verify (see [07-operations](07-operations.md)): `docker compose ps` shows the API
+   healthy (its healthcheck calls `GET /health`), `GET /configure` shows the gateway base
+   URL and the task names `memory.extract` / `memory.embed`, and the memory MCP's `/ready`
+   is healthy.
 
 ## Required environment on dev
 
-`OPENAI_API_KEY` (gateway virtual key), `OPENAI_BASE_URL` (gateway `/v1`),
-`MEM0_DEFAULT_LLM_MODEL` (gateway alias), `JWT_SECRET`, `ADMIN_API_KEY`,
-`POSTGRES_PASSWORD`, `MEM0_TELEMETRY=false`, `DASHBOARD_URL` and
-`NEXT_PUBLIC_API_URL` set to the public dashboard and API addresses,
-`NEXT_PUBLIC_INSTANCE_NAME=Gooclaim Memory`.
+`OPENAI_API_KEY` (this service's gateway key), `OPENAI_BASE_URL` (gateway `/v1`),
+`MEM0_GATEWAY_USER=system`, `MEM0_DEFAULT_LLM_MODEL=memory.extract`,
+`MEM0_DEFAULT_EMBEDDER_MODEL=memory.embed`, `JWT_SECRET`, `ADMIN_API_KEY`,
+`POSTGRES_PASSWORD`, and `DASHBOARD_URL` and `NEXT_PUBLIC_API_URL` set to the public
+dashboard and API addresses. Compose passes these from `server/.env`.
+
+Defaults that need nothing: `MEM0_TELEMETRY` (`false`), `NEXT_PUBLIC_INSTANCE_NAME`
+(`Gooclaim Memory`), `MEM0_BIND` (`127.0.0.1`). No provider key may be set: the server
+refuses to start with one.
+
+## Network
+
+The API (host port 8888) and dashboard (3000) are published on the instance's loopback
+(`MEM0_BIND`, default `127.0.0.1`); the reverse proxy on the instance serves them over
+TLS. Set `MEM0_BIND` only if the proxy cannot reach loopback. Postgres is not published:
+only the API reaches it, on the Docker network. The memory MCP reaches the API through its
+configured `MEMORY_API_URL`.
 
 ## Rollback
 
@@ -44,8 +58,9 @@ running container for provider keys.
 
 ## Notes
 
-- The image runs the `mem0/` of the commit it was built from; a restart changes nothing. To
-  change the library, change this repository and rebuild.
-- `server/Dockerfile` (the fork-modified image) builds from the repository root
-  (`docker build -f server/Dockerfile .`) and does not run migrations; if it is used instead
-  of compose, run `alembic upgrade head` separately.
+- The image runs the `mem0/` and `server/` code of the commit it was built from; a restart
+  changes nothing. To change either, change this repository and rebuild.
+- `server/Dockerfile` builds from the repository root (`docker build -f server/Dockerfile .`).
+  Its own command does not run migrations; compose's does. If the image is run without
+  compose, run `alembic upgrade head` separately.
+- Every service restarts after a reboot (`restart: unless-stopped`).

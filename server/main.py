@@ -19,6 +19,7 @@ from errors import (
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
+from gateway_policy import MODEL_PROVIDERS, OutsideGateway, check_environment, refuse_outside_gateway
 from mem0.exceptions import ValidationError as Mem0ValidationError
 from models import RequestLog, User
 from pydantic import BaseModel, Field
@@ -55,11 +56,9 @@ SENSITIVE_CONFIG_KEYS = {
     "secret",
     "token",
 }
-SKIPPED_REQUEST_LOG_PATHS = {"/api/health", "/docs", "/redoc", "/openapi.json"}
+SKIPPED_REQUEST_LOG_PATHS = {"/api/health", "/health", "/docs", "/redoc", "/openapi.json"}
 SKIPPED_REQUEST_LOG_PREFIXES = ("/requests",)
 
-BUNDLED_LLM_PROVIDERS = ("openai", "anthropic", "gemini")
-BUNDLED_EMBEDDER_PROVIDERS = ("openai", "gemini")
 
 
 def _warn_if_unconfigured() -> None:
@@ -103,6 +102,7 @@ elif not ADMIN_API_KEY:
     _warn_if_unconfigured()
 
 telemetry.log_status()
+check_environment()
 
 POSTGRES_HOST = os.environ.get("POSTGRES_HOST", "postgres")
 POSTGRES_PORT = os.environ.get("POSTGRES_PORT", "5432")
@@ -230,36 +230,6 @@ def _redact_config(value: Any, key: str | None = None) -> Any:
     return value
 
 
-def _validate_bundled_providers(config: Dict[str, Any]) -> None:
-    llm = config.get("llm")
-    if isinstance(llm, dict) and (provider := llm.get("provider")) and provider not in BUNDLED_LLM_PROVIDERS:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"LLM provider '{provider}' is not bundled in this image. "
-                f"Bundled providers: {', '.join(BUNDLED_LLM_PROVIDERS)}. "
-                "To use another provider, install its Python package, rebuild the container, "
-                "and extend BUNDLED_LLM_PROVIDERS in server/main.py."
-            ),
-        )
-
-    embedder = config.get("embedder")
-    if (
-        isinstance(embedder, dict)
-        and (provider := embedder.get("provider"))
-        and provider not in BUNDLED_EMBEDDER_PROVIDERS
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Embedder provider '{provider}' is not bundled in this image. "
-                f"Bundled providers: {', '.join(BUNDLED_EMBEDDER_PROVIDERS)}. "
-                "To use another provider, install its Python package, rebuild the container, "
-                "and extend BUNDLED_EMBEDDER_PROVIDERS in server/main.py."
-            ),
-        )
-
-
 def _should_log_request(request: Request) -> bool:
     if request.method == "OPTIONS":
         return False
@@ -320,20 +290,30 @@ async def log_requests(request: Request, call_next):
             )
 
 
+@app.get("/health", summary="Liveness: the API process answers", include_in_schema=False)
+def health() -> Dict[str, str]:
+    """No key needed and nothing read: Docker's health check (GOOCLAIM DEVIATION, MEMORY-02 L024).
+    Readiness — the key and the database — is the memory MCP's /ready (it lists /memories)."""
+    return {"status": "ok"}
+
+
 @app.get("/configure", summary="Get current Mem0 configuration")
 def get_config(_auth=Depends(verify_auth)):
     return _redact_config(get_current_config())
 
 
-@app.get("/configure/providers", summary="List bundled LLM and embedder providers")
+@app.get("/configure/providers", summary="List the model and embedder providers (the gateway only)")
 def list_bundled_providers(_auth=Depends(verify_auth)):
-    return {"llm": list(BUNDLED_LLM_PROVIDERS), "embedder": list(BUNDLED_EMBEDDER_PROVIDERS)}
+    return {"llm": list(MODEL_PROVIDERS), "embedder": list(MODEL_PROVIDERS)}
 
 
 @app.post("/configure", summary="Configure Mem0")
 def set_config(config: Dict[str, Any], _auth=Depends(require_admin)):
     """Set memory configuration. Requires admin role."""
-    _validate_bundled_providers(config)
+    try:
+        refuse_outside_gateway(config)
+    except OutsideGateway as refused:
+        raise HTTPException(status_code=400, detail=str(refused)) from None
     update_config(config)
     return {"message": "Configuration set successfully"}
 

@@ -105,6 +105,11 @@ Wire the command into cron or a systemd timer in production. The `created_at` co
 - Dashboard: `http://localhost:3000`
 - API: `http://localhost:8888`
 - OpenAPI docs: `http://localhost:8888/docs`
+- API liveness (no key): `http://localhost:8888/health`
+
+In this fork the API and dashboard are published on loopback only (`MEM0_BIND`, default
+`127.0.0.1`), for a reverse proxy to serve over TLS. Postgres is not published; open a
+shell with `docker compose exec postgres psql -U postgres`.
 
 ## Dashboard
 
@@ -119,12 +124,12 @@ Once logged in, the dashboard exposes:
 
 ## Telemetry
 
-Enabled by default, matching the Mem0 OSS library. Sends at most two events per install to the same anonymous PostHog project the library uses:
+In this fork telemetry is off by default, for the server and the Mem0 library: set `MEM0_TELEMETRY=true` to turn it on. When on, it sends at most two events per install to the same anonymous PostHog project the library uses:
 
 - `admin_registered` — fired when the first admin is created (wizard or direct API call). Properties: email domain, server version, install UUID.
 - `onboarding_completed` — fired when the setup wizard reaches its final success state. Carries the same properties plus the freeform `use_case` the operator entered. API-only bootstraps never emit this event.
 
-Set `MEM0_TELEMETRY=false` to opt out.
+Leave `MEM0_TELEMETRY` unset or `false` to keep it off.
 
 ## Security headers
 

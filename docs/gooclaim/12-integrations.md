@@ -38,8 +38,8 @@ as "no precedent".
 
 | Dependency | How |
 |---|---|
-| LiteLLM gateway | OpenAI-compatible `/v1` API via `OPENAI_BASE_URL` + `OPENAI_API_KEY`; embeddings (`MEM0_DEFAULT_EMBEDDER_MODEL`) and, when `infer` is true or `/generate-instructions` is called, chat completions (`MEM0_DEFAULT_LLM_MODEL`) |
-| Postgres + pgvector | Vector table and app database (`POSTGRES_*`, `APP_DB_NAME`) |
-| PostHog (mem0's) | Only if `MEM0_TELEMETRY` is not `false` |
+| LiteLLM gateway | OpenAI-compatible `/v1` API via `OPENAI_BASE_URL` + `OPENAI_API_KEY`; embeddings (`MEM0_DEFAULT_EMBEDDER_MODEL`, task name `memory.embed`) and, when `infer` is true or `/generate-instructions` is called, chat completions (`MEM0_DEFAULT_LLM_MODEL`, `memory.extract`). Every call sends `user=<MEM0_GATEWAY_USER>` (`system`). The only model route: the server refuses other providers |
+| Postgres + pgvector | Vector table and app database `mem0_app` (`POSTGRES_*`), on the Docker network |
+| PostHog (mem0's) | Only if `MEM0_TELEMETRY=true` (off by default) |
 
 No calls to the audit bus, `gooclaim-auth`, Redis or Temporal.

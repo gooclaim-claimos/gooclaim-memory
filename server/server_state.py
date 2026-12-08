@@ -4,6 +4,7 @@ import threading
 from copy import deepcopy
 from typing import Any, Callable, Dict
 
+from gateway_policy import gateway_safe_overrides
 from mem0 import Memory
 
 _state_lock = threading.RLock()
@@ -77,7 +78,7 @@ def initialize_state(default_config: Dict[str, Any]) -> None:
     global _current_config, _memory_instance
     with _state_lock:
         _current_config = deepcopy(default_config)
-        overrides = _load_overrides()
+        overrides = gateway_safe_overrides(_load_overrides())
         if overrides:
             _current_config = _merge_config(_current_config, overrides)
         _memory_instance = Memory.from_config(_current_config)

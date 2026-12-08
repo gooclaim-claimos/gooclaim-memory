@@ -34,14 +34,28 @@ def test_the_compose_start_command_installs_nothing() -> None:
     assert "mem0ai" not in compose
 
 
-def test_both_images_install_mem0_from_the_checkout() -> None:
-    for name in ("Dockerfile", "dev.Dockerfile"):
-        text = (SERVER / name).read_text()
-        assert "COPY mem0 " in text, name
-        assert re.search(r"pip install [^\n]*/opt/mem0-src|pip install [^\n]*\"\.\[graph\]\"", text), name
-        assert not re.search(r"pip install[^\n]*\bmem0ai\b", text), name
+def test_the_one_image_installs_mem0_from_the_checkout() -> None:
+    """One image (MEMORY-03): compose builds server/Dockerfile; dev.Dockerfile is gone. It
+    installs the checkout with no extra — 🔴 both images named `.[graph]`, an extra that does
+    not exist, so pip only warned (MEMORY-04 L011)."""
+    assert not (SERVER / "dev.Dockerfile").exists()
+    text = (SERVER / "Dockerfile").read_text()
+    assert "COPY mem0 " in text
+    assert re.search(r"pip install [^\n]*/opt/mem0-src\s*$", text, re.M)
+    assert not re.search(r"pip install[^\n]*\bmem0ai\b", text)
+    code = "\n".join(line for line in text.splitlines() if not line.strip().startswith("#"))
+    assert "[graph]" not in code and "--reload" not in code
 
 
 def test_an_instance_env_file_never_enters_an_image() -> None:
+    """Every line the fork keeps in .dockerignore (MEMORY-04 L015: only two were checked)."""
     ignored = (ROOT / ".dockerignore").read_text().splitlines()
-    assert "**/.env" in ignored and ".git" in ignored
+    for line in ("**/.env", "**/.env.*", "!**/.env.example", ".git", "server/history"):
+        assert line in ignored, line
+    dashboard = (SERVER / "dashboard" / ".dockerignore").read_text().splitlines()
+    assert ".env" in dashboard and ".env.local" in dashboard
+
+
+def test_the_litellm_cap_survives_a_merge() -> None:
+    """litellm 1.107.0 was a compromised release; the cap must stay below it."""
+    assert re.search(r'"litellm>=[\d.]+,<1\.107\.0"', (ROOT / "pyproject.toml").read_text())

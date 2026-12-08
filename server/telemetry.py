@@ -4,7 +4,8 @@
 - `onboarding_completed` — fires when the setup wizard reaches its final success state
   (so dashboard installs emit both; API-only installs emit only the first).
 
-Enabled by default (matching the mem0 OSS library). Opt out with `MEM0_TELEMETRY=false`.
+GOOCLAIM DEVIATION: off unless `MEM0_TELEMETRY=true` — for this server AND the mem0 library
+in the same process (the library defaults to on; the default is set here, before it loads).
 Fires to the same PostHog project the library uses. Shared properties: email domain,
 server version, and a randomly generated install UUID. `onboarding_completed` also
 carries the operator's freeform use-case string.
@@ -19,12 +20,17 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
-import mem0
+# Before mem0 loads: the library reads MEM0_TELEMETRY at import and defaults it to on.
+os.environ.setdefault("MEM0_TELEMETRY", "false")
+
+import mem0  # noqa: E402 — after the default above
 
 PROJECT_API_KEY = "phc_hgJkUVJFYtmaJqrvf6CYN67TIQ8yhXAkWzUn9AMU4yX"
 HOST = "https://us.i.posthog.com"
 
-ENABLED = os.environ.get("MEM0_TELEMETRY", "true").lower() not in {"0", "false", "no", "off"}
+# GOOCLAIM DEVIATION: opt-in — off unless MEM0_TELEMETRY is true (🔴 it was on unless turned
+# off, so a box built from the sample sent the admin's email domain to mem0's PostHog, MEMORY-02).
+ENABLED = os.environ["MEM0_TELEMETRY"].lower() in {"1", "true", "yes", "on"}
 STATE_PATH = Path(os.environ.get("MEM0_TELEMETRY_STATE_PATH", "/app/history/telemetry.json"))
 
 _lock = Lock()
@@ -73,7 +79,7 @@ def _get_client():
 
 def log_status() -> None:
     if ENABLED:
-        logging.info("telemetry: anonymous telemetry is enabled. Set MEM0_TELEMETRY=false to disable.")
+        logging.info("telemetry: anonymous telemetry is enabled (MEM0_TELEMETRY=true).")
 
 
 def _capture_once(email: str, event: str, state_key: str, extra: dict[str, Any] | None = None) -> None:

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTheme } from "next-themes";
 import { Check, Copy } from "lucide-react";
 import { CopyToClipboard } from "react-copy-to-clipboard";
 import { Button } from "@/components/ui/button";
@@ -28,7 +27,6 @@ export default function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, isLoading, login } = useAuth();
-  const { resolvedTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -73,11 +71,7 @@ export default function LoginForm() {
           <div className="flex justify-center mb-2">
             {mounted && (
               <Image
-                src={
-                  resolvedTheme === "dark"
-                    ? "/images/gooclaim-icon.svg"
-                    : "/images/gooclaim-icon.svg"
-                }
+                src="/images/gooclaim-icon.svg"
                 alt="Gooclaim Memory"
                 width={41}
                 height={41}
@@ -184,8 +178,8 @@ export default function LoginForm() {
           <div className="w-full space-y-4">
             <p className="typo-h3 text-white">Gooclaim Memory</p>
             <p className="typo-body text-white/80">
-              Agent memory for Gooclaim OS — remembers the conversation,
-              keeps the data fresh.
+              Gooclaim OS&apos;s mapping precedent — approved mappings, recalled
+              when the next claims system is mapped.
             </p>
           </div>
         </div>

@@ -40,8 +40,8 @@ Notes:
 
 | Method | Path | Auth |
 |---|---|---|
-| GET | `/configure` (secrets redacted), `/configure/providers` | any |
-| POST | `/configure` — changes and persists the runtime config | admin |
+| GET | `/configure` (secrets redacted); `/configure/providers` (lists only `openai`, the gateway) | any |
+| POST | `/configure` — changes and persists the runtime config; 400 for an override that changes the LLM or embedder provider or sets `api_key` or a base-URL key | admin |
 | POST | `/generate-instructions` — LLM call | any |
 | GET / PUT | `/memories/{memory_id}` | any |
 | GET | `/memories/{memory_id}/history` | any |
@@ -56,5 +56,13 @@ Notes:
 The memory MCP deliberately does not expose bulk delete or reset as tools; clearing a
 namespace is a human action through this API.
 
-There is no `/api/health` route on the API (it is only in the request-log skip list); the
-dashboard serves `/api/health`.
+## Health
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| GET | `/health` | none | `{"status": "ok"}` — liveness only: the process answers. Not in the OpenAPI schema and not written to the request log |
+
+Docker's healthcheck for the API calls it. Readiness (the key is accepted and the database
+answers) is the memory MCP's `/ready`, which lists `/memories`. There is no `/api/health`
+route on the API (it is only in the request-log skip list); the dashboard serves
+`/api/health`.

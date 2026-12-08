@@ -4,19 +4,25 @@ services:
   mem0:
     build:
       context: ..
-      dockerfile: server/dev.Dockerfile
+      # GOOCLAIM DEVIATION: ONE image — the one that runs the reviewed commit (libpq, no
+      # --reload, no bind mount of server/ over it). 🔴 compose built dev.Dockerfile and
+      # mounted the checkout over /app with --reload, so server code edited on the box ran
+      # unreviewed, and the libpq fix sat in an image nothing built (MEMORY-03 L012/L013).
+      dockerfile: server/Dockerfile
     # Come back after a reboot. 🔴 It had no restart policy, so every EC2 start left
     # conversation memory down until someone ran `docker start` by hand (2026-10-28).
     restart: unless-stopped
+    # GOOCLAIM DEVIATION: published on the box's loopback only (MEM0_BIND, default 127.0.0.1)
+    # — the reverse proxy on the box serves it over TLS; the memory MCP reaches it on the
+    # Docker network. 🔴 8888 was open on every interface, plain HTTP (MEMORY-02 L002).
     ports:
-      - "8888:8000"
+      - "${MEM0_BIND:-127.0.0.1}:8888:8000"
     env_file:
       - .env
     networks:
       - mem0_network
     volumes:
       - ./history:/app/history
-      - .:/app
     depends_on:
       postgres:
         condition: service_healthy
@@ -25,16 +31,27 @@ services:
     command: >
       sh -c "until python -c 'import socket; socket.create_connection((\"postgres\", 5432), 2)' 2>/dev/null;
       do echo 'waiting for postgres'; sleep 2; done;
-      alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+      alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"
+    # GOOCLAIM DEVIATION: a hung API is marked unhealthy (🔴 it had no health check, MEMORY-02 L024).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
       - PYTHONPATH=
-      - DASHBOARD_URL=http://localhost:3000
-      - APP_DB_NAME=mem0_app
+      # GOOCLAIM DEVIATION: hosts and names come from .env (🔴 they were fixed here, so the
+      # documented .env values could never reach the containers — MEMORY-02 L006).
+      - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:3000}
       - JWT_SECRET=${JWT_SECRET}
       - AUTH_DISABLED=${AUTH_DISABLED:-false}
-      - MEM0_TELEMETRY=${MEM0_TELEMETRY:-true}
+      # GOOCLAIM DEVIATION: off unless asked for (🔴 it defaulted to on, MEMORY-02 L005).
+      - MEM0_TELEMETRY=${MEM0_TELEMETRY:-false}
+      # GOOCLAIM DEVIATION: every model call names who it is billed to at the gateway (MEMORY-01).
+      - MEM0_GATEWAY_USER=${MEM0_GATEWAY_USER:-system}
 
   postgres:
       image: pgvector/pgvector:pg17
@@ -53,23 +70,24 @@ services:
       volumes:
         - postgres_db:/var/lib/postgresql/data
         - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
-      ports:
-        - "8432:5432"
+      # GOOCLAIM DEVIATION: not published at all — only the API reaches it, on the Docker
+      # network (postgres:5432). 🔴 8432 was open on every interface (MEMORY-02 L001).
+      # A person's psql: `docker compose exec postgres psql -U postgres`.
 
   mem0-dashboard:
     build: ./dashboard
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${MEM0_BIND:-127.0.0.1}:3000:3000"
     networks:
       - mem0_network
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8888
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8888}
       - API_INTERNAL_URL=http://mem0:8000
-      - NEXT_PUBLIC_INSTANCE_NAME=Mem0
+      - NEXT_PUBLIC_INSTANCE_NAME=${NEXT_PUBLIC_INSTANCE_NAME:-Gooclaim Memory}
     depends_on:
       mem0:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 10s

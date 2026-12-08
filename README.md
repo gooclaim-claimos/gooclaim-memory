@@ -54,12 +54,19 @@ Base: upstream `main` at `42cf18c` (2026-07-13). Gooclaim's changes:
 
 | Change | Files |
 |---|---|
-| API image installs `libpq5` and `psycopg[binary]` (fixes "no pq wrapper available") and drops uvicorn `--reload` | `server/Dockerfile` |
-| OpenAPI title and description rebranded to "Gooclaim Memory API" | `server/main.py` |
-| Dashboard rebranded (logos, favicons, login page, page titles); the "Cloud features (Pro)" nav removed | `server/dashboard/**` |
-| `litellm` optional extra capped `<1.107.0` (1.107.0 was a compromised release) | `pyproject.toml` |
-| The server runs this repository's `mem0/`, never PyPI's `mem0ai` (no reinstall at start); images build from the repo root and keep `.env` files out | `server/requirements.txt`, `server/Dockerfile`, `server/dev.Dockerfile`, `server/docker-compose.yaml`, `.dockerignore`, `tests/test_gooclaim_mem0_comes_from_this_repo.py` |
-| Fork notes | `GOOCLAIM-FORK.md` (partly stale, see [docs/gooclaim/09-development.md](docs/gooclaim/09-development.md)) |
+| **One image**: compose builds `server/Dockerfile` (`libpq5`, `psycopg[binary]`, no uvicorn `--reload`, no bind mount of `server/` over `/app`); `dev.Dockerfile` is deleted, so a code change means a rebuild | `server/Dockerfile`, `server/docker-compose.yaml`, `server/requirements.txt` |
+| **mem0 from this repository**: the image installs this checkout's `mem0/`, never PyPI's `mem0ai`; nothing is installed at container start; `.env` files never enter an image | `server/requirements.txt`, `server/Dockerfile`, `server/docker-compose.yaml`, `.dockerignore` |
+| **litellm cap**: the `llms` extra is capped `<1.107.0` (1.107.0 was a compromised release) | `pyproject.toml` |
+| **Gateway only**: every extraction and embedding call sends `user=<MEM0_GATEWAY_USER>`; `openai` (the gateway) is the only provider; `POST /configure` refuses a provider change or a key/address override; stored overrides that would leave the gateway are not applied; the server refuses to start without `MEM0_GATEWAY_USER` or with a provider key set; no Anthropic or Google SDK installed | `mem0/gooclaim_gateway.py`, `mem0/llms/openai.py`, `mem0/embeddings/openai.py`, `server/gateway_policy.py`, `server/main.py`, `server/server_state.py`, `server/requirements.txt` |
+| **Restart policy and database wait**: every service `restart: unless-stopped`; the API waits for Postgres before migrating | `server/docker-compose.yaml` |
+| **Loopback ports**: API and dashboard published on `${MEM0_BIND:-127.0.0.1}`; Postgres not published | `server/docker-compose.yaml` |
+| **Settings from `.env`**: `DASHBOARD_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_INSTANCE_NAME`; the sample env names the gateway and no provider key | `server/docker-compose.yaml`, `server/.env.example` |
+| **Telemetry off by default**, for the server and the mem0 library | `server/docker-compose.yaml`, `server/telemetry.py` |
+| **Health**: `GET /health` (liveness, no key) with a Docker healthcheck; the dashboard waits for the API to be healthy | `server/main.py`, `server/docker-compose.yaml` |
+| **Fixed app database**: `mem0_app`, no longer a setting | `server/db.py` |
+| **Branding**: OpenAPI title "Gooclaim Memory API"; dashboard branding; the "Cloud features (Pro)" nav, the mem0-cloud upsell pages (analytics, categories, export, webhooks) and their banners removed; the login page describes the mapping precedent | `server/main.py`, `server/dashboard/**` |
+| **Guard tests** for every deviation above (branding: only that the mem0-cloud upsell stays gone) | `tests/test_gooclaim_*.py` |
+| Fork notes | `GOOCLAIM-FORK.md` |
 
 Everything else is upstream code, unchanged.
 
@@ -80,17 +87,18 @@ mapping MCP  ──(recall precedent)────────▶   /v1/memory/* 
 | Dashboard (Next.js) | `server/dashboard/` | 3000 |
 | Postgres 17 + pgvector | image `pgvector/pgvector:pg17` | 5432 |
 
-The API builds one `mem0.Memory` from `DEFAULT_CONFIG` (`server/main.py:119-140`):
+The API builds one `mem0.Memory` from `DEFAULT_CONFIG` (`server/main.py:119-138`):
 vector store `pgvector`, LLM provider `openai`, embedder provider `openai`. The OpenAI
 provider is only a wire format: Gooclaim points it at the **LiteLLM gateway** by setting
-`OPENAI_BASE_URL` and giving `OPENAI_API_KEY` a gateway virtual key (see
-[Configuration](#configuration)).
+`OPENAI_BASE_URL` and giving `OPENAI_API_KEY` this service's gateway key (see
+[Configuration](#configuration)). Every call names `MEM0_GATEWAY_USER` as its gateway
+`user`.
 
 **Hard rules**
 
-- Every model call goes through the LiteLLM gateway. Never configure a direct provider
-  key, and never switch the provider (via env or `POST /configure`) to `anthropic` or
-  `gemini`, which the image also bundles.
+- Every model call goes through the LiteLLM gateway. The server enforces it
+  (`server/gateway_policy.py`): `openai` is the only provider, `POST /configure` cannot
+  change the provider, key or address, and startup fails with a provider key in the env.
 - Only Precedent's namespace is used today (`user_id` + `agent_id` fixed by the memory
   MCP's config, never by the caller). A future per-tenant consumer must get its own
   namespace.
@@ -107,13 +115,15 @@ cd server
 cp .env.example .env
 # Set at least: POSTGRES_PASSWORD, JWT_SECRET, ADMIN_API_KEY,
 # OPENAI_API_KEY (gateway key), OPENAI_BASE_URL (gateway /v1 URL),
-# MEM0_DEFAULT_LLM_MODEL (gateway alias), MEM0_TELEMETRY=false
-make up          # builds and starts API (host 8888), dashboard (host 3000), Postgres (host 8432)
+# MEM0_GATEWAY_USER (sample: system)
+make up          # builds and starts API (127.0.0.1:8888), dashboard (127.0.0.1:3000), Postgres (not published)
 make health
 ```
 
 Open the dashboard on port 3000 to create the first admin, or use `make bootstrap` to
-create the admin and first API key from the terminal. API docs are at `/docs` on the API.
+create the admin and first API key from the terminal. API docs are at `/docs` on the API;
+`GET /health` is its liveness check. For a database shell:
+`docker compose exec postgres psql -U postgres`.
 
 ## API Reference
 
@@ -129,7 +139,8 @@ Routes Gooclaim's services call (through the memory MCP):
 | GET | `/memories?user_id=&agent_id=&top_k=` | List a namespace; also the memory MCP's readiness probe |
 | DELETE | `/memories/{memory_id}` | Delete one memory |
 
-Other upstream routes exist (`/configure`, `/generate-instructions`, `/memories/{id}`
+`GET /health` answers `{"status": "ok"}` without a key (liveness only). Other upstream
+routes exist (`/configure`, `/generate-instructions`, `/memories/{id}`
 GET/PUT, `/memories/{id}/history`, bulk `DELETE /memories`, `/reset`, `/auth/*`,
 `/api-keys`, `/entities`, `/requests`). See [docs/gooclaim/03-apis.md](docs/gooclaim/03-apis.md).
 
@@ -139,30 +150,34 @@ GET/PUT, `/memories/{id}/history`, bulk `DELETE /memories`, `/reset`, `/auth/*`,
 
 ```
 server/
-  main.py            FastAPI app, DEFAULT_CONFIG, memory routes
+  main.py            FastAPI app, DEFAULT_CONFIG, memory routes, /health
+  gateway_policy.py  the gateway rule (fork): provider, /configure refusal, startup checks
   auth.py            JWT / API-key / admin-key auth
   db.py, models.py   SQLAlchemy app database (users, keys, logs, settings)
   server_state.py    builds mem0.Memory; merges config overrides stored in Postgres
   routers/           /auth, /api-keys, /entities, /requests
   alembic/           app-database migrations 001-006
-  Dockerfile         API image (fork-modified)
-  dev.Dockerfile     image used by docker-compose.yaml
+  Dockerfile         the one API image (fork-modified), built by compose
   docker-compose.yaml  API + Postgres + dashboard
   dashboard/         Next.js admin UI (fork-rebranded)
+mem0/gooclaim_gateway.py  the gateway `user` every model call sends (fork)
 pyproject.toml       mem0ai library (fork: litellm cap)
 ```
 
 ### Environment variables (API)
 
-Read with `os.environ.get` in `server/main.py`, `server/auth.py`, `server/db.py`,
-`server/telemetry.py`. There is no settings class.
+Read with `os.environ` in `server/main.py`, `server/auth.py`, `server/db.py`,
+`server/telemetry.py`, `mem0/gooclaim_gateway.py`. There is no settings class. The sample is
+`server/.env.example`.
 
 | Variable | Default | Required | Notes |
 |---|---|---|---|
-| `OPENAI_API_KEY` | none | yes | LiteLLM gateway virtual key for this service |
+| `OPENAI_API_KEY` | none | yes | This service's LiteLLM gateway key |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` (library default) | yes for Gooclaim | Gateway `/v1` URL. Read by mem0's OpenAI LLM and embedder |
-| `MEM0_DEFAULT_LLM_MODEL` | `gpt-4.1-nano-2025-04-14` | set it | Use a gateway alias |
-| `MEM0_DEFAULT_EMBEDDER_MODEL` | `text-embedding-3-small` | no | Must exist on the gateway; 1536 dimensions matches the pgvector default |
+| `MEM0_GATEWAY_USER` | `system` (compose) | yes | Sent as `user` on every model call; startup fails without it |
+| `MEM0_DEFAULT_LLM_MODEL` | `gpt-4.1-nano-2025-04-14` (code); sample `memory.extract` | set it | Gateway task name; the Console maps it to a model |
+| `MEM0_DEFAULT_EMBEDDER_MODEL` | `text-embedding-3-small` (code); sample `memory.embed` | set it | Gateway task name; the model must produce 1536 dimensions (pgvector default) |
+| `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `AZURE_OPENAI_API_KEY` | unset | must stay unset | Startup fails if any is set |
 | `JWT_SECRET` | empty | yes | Startup fails without it unless `AUTH_DISABLED` |
 | `ADMIN_API_KEY` | empty | yes for Gooclaim | The key the memory MCP sends as `X-API-Key` |
 | `AUTH_DISABLED` | false | no | Local development only |
@@ -170,15 +185,16 @@ Read with `os.environ.get` in `server/main.py`, `server/auth.py`, `server/db.py`
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` | `postgres` / `postgres` | password yes | Compose refuses to start without `POSTGRES_PASSWORD` |
 | `POSTGRES_DB` | `postgres` | no | Database holding the vector table |
 | `POSTGRES_COLLECTION_NAME` | `memories` | no | Vector table name |
-| `APP_DB_NAME` | `mem0_app` | no | Database for users, keys, logs, settings |
 | `HISTORY_DB_PATH` | `/app/history/history.db` | no | SQLite memory-change history |
-| `DASHBOARD_URL` | `http://localhost:3000` | no | Only CORS origin allowed |
-| `MEM0_TELEMETRY` | true | no | Set `false`: otherwise events go to mem0's PostHog |
+| `DASHBOARD_URL` | `http://localhost:3000` | set it | Only CORS origin allowed; the public dashboard address |
+| `MEM0_TELEMETRY` | `false` | no | `true` sends events to mem0's PostHog; keep it off |
 | `MEM0_TELEMETRY_STATE_PATH` | `/app/history/telemetry.json` | no | |
 | `REQUEST_LOG_RETENTION_DAYS` | 30 | no | Used by `make prune-logs` |
 
-Dashboard: `NEXT_PUBLIC_API_URL`, `API_INTERNAL_URL`, `NEXT_PUBLIC_INSTANCE_NAME`.
-Full detail: [docs/gooclaim/05-configuration.md](docs/gooclaim/05-configuration.md).
+Compose: `MEM0_BIND` (default `127.0.0.1`), the host address the API (8888) and dashboard
+(3000) are published on. Dashboard: `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_INSTANCE_NAME`
+(default `Gooclaim Memory`) from `server/.env`; `API_INTERNAL_URL` is fixed in compose.
+The app database name is fixed (`mem0_app`), not a setting. Full detail: [docs/gooclaim/05-configuration.md](docs/gooclaim/05-configuration.md).
 
 ## Database / State
 
@@ -186,12 +202,13 @@ One Postgres instance, two databases:
 
 - `POSTGRES_DB` (default `postgres`): the pgvector table `POSTGRES_COLLECTION_NAME`
   (default `memories`), created by the mem0 library on first start.
-- `APP_DB_NAME` (default `mem0_app`, created by `server/init-db.sh`): `users`, `api_keys`,
+- `mem0_app` (fixed name, created by `server/init-db.sh`): `users`, `api_keys`,
   `request_logs`, `refresh_token_jtis`, `settings` (Alembic migrations `001`-`006`).
 
 Plus a SQLite history file at `HISTORY_DB_PATH`. Note that `POST /configure` saves
 overrides in the `settings` table and they are re-applied over the env defaults at every
-start (`server/server_state.py`).
+start (`server/server_state.py`), except a model or embedder override that would leave the
+gateway, which is logged and not applied.
 
 ## Observability
 
@@ -202,14 +219,17 @@ calls are emitted by `gooclaim-memory-mcp`.
 
 ## Testing
 
-Upstream tests run with Hatch from the repo root: `make test` (`pytest tests/`). The
-server's own tests are `tests/test_server_auth.py`, `tests/test_server_params.py` and
+The fork's guard tests: `pytest tests/test_gooclaim_*.py` (one image, mem0 from this
+repository, litellm cap, gateway, deployment settings). Upstream tests run with Hatch from
+the repo root: `make test` (`pytest tests/`). The server's own upstream tests are
+`tests/test_server_auth.py`, `tests/test_server_params.py` and
 `tests/test_api_keys_router.py`. See [docs/gooclaim/08-testing.md](docs/gooclaim/08-testing.md).
 
 ## Deployment
 
 Dev only, on AWS: the `server/` stack runs as Docker containers (API, dashboard, Postgres)
-on a dev EC2 instance, started with Docker Compose. It is not deployed through the
+on a dev EC2 instance, started with Docker Compose. The API and dashboard listen on the
+instance's loopback behind a reverse proxy that serves TLS. It is not deployed through the
 platform's per-service deploy script. Nothing runs on Kubernetes or Azure. See
 [docs/gooclaim/06-deployment.md](docs/gooclaim/06-deployment.md).
 
@@ -220,7 +240,7 @@ platform's per-service deploy script. Nothing runs on Kubernetes or Azure. See
 | `main` | Upstream mirror (currently at the fork base `42cf18c`) |
 | `release/dev` | Default branch: upstream + Gooclaim changes; what dev runs |
 | `release/uat`, `release/prd` | Promotion branches |
-| `develop` | Older integration branch |
+| `develop` | Older integration branch (only the first Gooclaim commit) |
 
 Flow: `feature|fix|chore|docs/<x>` → `release/dev` → `release/uat` → `release/prd`.
 No server CI on the Gooclaim side: run the checks locally before pushing.

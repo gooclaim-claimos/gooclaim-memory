@@ -6,6 +6,7 @@ from openai import OpenAI
 
 from mem0.configs.embeddings.base import BaseEmbedderConfig
 from mem0.embeddings.base import EmbeddingBase
+from mem0.gooclaim_gateway import gateway_user
 
 
 class OpenAIEmbedding(EmbeddingBase):
@@ -52,6 +53,8 @@ class OpenAIEmbedding(EmbeddingBase):
         }
         if self._pass_dimensions_to_api:
             kwargs["dimensions"] = self.config.embedding_dims
+        if user := gateway_user():  # Gooclaim: the gateway bills and audits this name
+            kwargs["user"] = user
         return self.client.embeddings.create(**kwargs).data[0].embedding
 
     def embed_batch(self, texts, memory_action="add"):
@@ -71,6 +74,8 @@ class OpenAIEmbedding(EmbeddingBase):
             }
             if self._pass_dimensions_to_api:
                 kwargs["dimensions"] = self.config.embedding_dims
+            if user := gateway_user():  # Gooclaim: the gateway bills and audits this name
+                kwargs["user"] = user
             response = self.client.embeddings.create(**kwargs)
             all_embeddings.extend(item.embedding for item in sorted(response.data, key=lambda x: x.index))
         if len(all_embeddings) != len(texts):

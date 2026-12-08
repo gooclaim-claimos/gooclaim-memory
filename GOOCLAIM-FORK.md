@@ -1,28 +1,37 @@
 # GOOCLAIM — Fork Notes
 
 `mem0` is a **fork** of the upstream [mem0ai/mem0](https://github.com/mem0ai/mem0),
-deployed as **Gooclaim Memory** (long-term semantic memory: `mem0` API + `mem0-dashboard`
-+ `mem0-pgvector`). Upstream code + docs are unchanged; this file records the Gooclaim-specific
-conventions layered on top.
+deployed as **Gooclaim Memory** (the mapping precedent store: `mem0` API + `mem0-dashboard`
++ pgvector Postgres, from `server/`). Gooclaim's changes are small and marked
+(`GOOCLAIM DEVIATION` or `Gooclaim:` comments); the full list is in `README.md`
+("How This Fork Differs From Upstream"), `CLAUDE.md` and `docs/gooclaim/09-development.md`.
 
 ## Branch strategy (Gooclaim)
 - **`main`** — upstream mirror. Sync upstream here; do NOT put Gooclaim changes on main.
-- **`develop`** — Gooclaim Memory customizations (deploy config, provider wiring).
-- **`release/dev`** (default) — deployable dev branch (= our customizations). Maintainer direct-push; others PR + review.
+- **`release/dev`** (default) — deployable dev branch: upstream + Gooclaim changes. Maintainer direct-push; others PR + review.
 - **`release/uat` / `release/prd`** — promotion branches (PR + review/approval).
+- **`develop`** — older integration branch; no longer part of the flow.
 
 Flow for our changes: `feature/fix/chore/docs/* → release/dev → release/uat → release/prd`.
-Pull upstream into `main`, then merge `main → develop → release/dev` to adopt upstream updates.
+Pull upstream into `main`, then merge `main → release/dev` to adopt upstream updates.
 
-## Deploy (auralixy)
-- Runs on `mem0` namespace: `mem0` (API) · `mem0-dashboard` · `mem0-pgvector`.
-- OpenAI-direct (`OPENAI_API_KEY`, `MEM0_DEFAULT_LLM_MODEL=gpt-4.1`, `text-embedding-3-small`).
-- Image via `az acr build` → `gcdevacrcinax` ACR; secrets via Azure Key Vault (ESO).
+## Deploy
+- Dev only, on AWS: the `server/` stack runs as Docker Compose containers on a dev EC2
+  instance (one image, built from `server/Dockerfile`). No Kubernetes, no Azure.
+- The API and dashboard are published on the instance's loopback; a reverse proxy serves
+  them over TLS. Postgres is not published.
+- Every model call goes through the platform's LiteLLM gateway (`OPENAI_BASE_URL` +
+  this service's gateway key, task names `memory.extract` / `memory.embed`); the server
+  refuses provider keys and provider overrides.
+- Secrets live in the instance's `server/.env` (never committed, never in an image).
 
 ## Push gate
-No server CI on the Gooclaim side. Keep changes minimal + rebase-friendly against upstream.
+No server CI on the Gooclaim side. Run `pytest tests/test_gooclaim_*.py` (and the server
+tests, see `docs/gooclaim/08-testing.md`) before pushing. Keep changes minimal +
+rebase-friendly against upstream.
 
 ## Do not
-- Don't rewrite upstream README/docs — record Gooclaim specifics here.
-- Don't commit secrets; `.env` stays local / AKV.
-
+- Don't edit upstream's docs (`docs/` outside `docs/gooclaim/`, `AGENTS.md`, `LLM.md`).
+  Gooclaim documentation lives in `README.md`, `CLAUDE.md`, this file and `docs/gooclaim/`;
+  `server/README.md` is upstream's with Gooclaim-relevant corrections only.
+- Don't commit secrets; `.env` stays on the instance.
