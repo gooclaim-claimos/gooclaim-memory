@@ -90,3 +90,16 @@ def test_no_mem0_cloud_upsell_ships_in_the_dashboard() -> None:
     src = ROOT / "server" / "dashboard" / "src"
     found = [str(p.relative_to(src)) for p in src.rglob("*.ts*") if "app.mem0.ai" in p.read_text()]
     assert found == []
+
+
+def test_the_server_wires_the_gateway_rules_in() -> None:
+    """The helpers are tested in test_gooclaim_gateway; here, that the server uses them."""
+    main = (ROOT / "server" / "main.py").read_text()
+    assert "\ncheck_environment()\n" in main
+    assert "refuse_outside_gateway(config)" in main
+    assert '@app.get("/health"' in main
+    assert "gateway_safe_overrides(stored)" in (ROOT / "server" / "server_state.py").read_text()
+
+
+def test_the_compose_project_is_the_live_stacks() -> None:
+    assert "name: gooclaim-memory" in COMPOSE.splitlines()

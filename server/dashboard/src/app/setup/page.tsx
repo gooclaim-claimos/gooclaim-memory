@@ -49,8 +49,6 @@ const STEP_TITLES = [
   "Tell us your use case",
   "Test your setup",
 ];
-const SUPPORTED_PROVIDERS_URL =
-  "https://docs.mem0.ai/open-source/setup#supported-providers";
 
 const USE_CASE_PRESETS = [
   "Personal assistant",
@@ -77,10 +75,8 @@ export default function SetupPage() {
 
   const [llmProvider, setLlmProvider] = useState("");
   const [llmModel, setLlmModel] = useState("");
-  const [llmApiKey, setLlmApiKey] = useState("");
   const [embedderProvider, setEmbedderProvider] = useState("");
   const [embedderModel, setEmbedderModel] = useState("");
-  const [serverHasLlmKey, setServerHasLlmKey] = useState(false);
   const [providers, setProviders] = useState<BundledProviders | null>(null);
   const [initialLlmProvider, setInitialLlmProvider] = useState("");
   const [initialLlmModel, setInitialLlmModel] = useState("");
@@ -134,7 +130,6 @@ export default function SetupPage() {
         setInitialLlmModel(llmMod);
         setInitialEmbedderProvider(embProv);
         setInitialEmbedderModel(embMod);
-        setServerHasLlmKey(!!config?.llm?.config?.api_key);
         setProviders(providersRes.data);
       } catch (err) {
         if (active) {
@@ -190,7 +185,6 @@ export default function SetupPage() {
     setError("");
 
     const dirty =
-      !!llmApiKey ||
       llmProvider !== initialLlmProvider ||
       llmModel !== initialLlmModel ||
       embedderProvider !== initialEmbedderProvider ||
@@ -206,13 +200,10 @@ export default function SetupPage() {
       const llm = buildProviderConfig({
         provider: llmProvider,
         model: llmModel,
-        apiKey: llmApiKey,
       });
       const embedder = buildProviderConfig({
         provider: embedderProvider,
         model: embedderModel,
-        apiKey:
-          llmApiKey && embedderProvider === llmProvider ? llmApiKey : undefined,
       });
 
       const payload: Record<string, unknown> = { version: "v1.1" };
@@ -220,8 +211,6 @@ export default function SetupPage() {
       if (embedder) payload.embedder = embedder;
 
       await api.post(MEMORY_ENDPOINTS.CONFIGURE, payload);
-      if (llmApiKey) setServerHasLlmKey(true);
-      setLlmApiKey("");
       setInitialLlmProvider(llmProvider);
       setInitialLlmModel(llmModel);
       setInitialEmbedderProvider(embedderProvider);
@@ -404,16 +393,6 @@ export default function SetupPage() {
 
             {step === 1 && (
               <form onSubmit={handleStep2} className="space-y-4">
-                {!serverHasLlmKey && (
-                  <div className="rounded-md border border-memBorder-primary bg-surface-default-secondary p-3">
-                    <p className="text-xs text-onSurface-default-tertiary">
-                      No LLM provider API key is configured on the server. Paste
-                      one below to continue — it will be saved to the server and
-                      used for all memory operations.
-                    </p>
-                  </div>
-                )}
-
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label htmlFor="setup-llm-provider">LLM Provider</Label>
@@ -444,25 +423,6 @@ export default function SetupPage() {
                       className="font-mono text-sm"
                     />
                   </div>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="setup-llm-api-key">LLM API Key</Label>
-                  <Input
-                    id="setup-llm-api-key"
-                    type="password"
-                    value={llmApiKey}
-                    onChange={(e) => setLlmApiKey(e.target.value)}
-                    placeholder={
-                      serverHasLlmKey
-                        ? "Leave blank to keep existing key"
-                        : "sk-..."
-                    }
-                    className="font-mono text-sm"
-                  />
-                  <p className="text-xs text-onSurface-default-tertiary">
-                    Also used for the embedder when it shares the same provider.
-                  </p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -500,27 +460,14 @@ export default function SetupPage() {
                 </div>
 
                 <p className="text-xs text-onSurface-default-tertiary">
-                  Need another provider? Install its Python package and rebuild
-                  the image. See{" "}
-                  <a
-                    href={SUPPORTED_PROVIDERS_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-4 hover:text-onSurface-default-primary"
-                  >
-                    supported providers
-                  </a>
-                  .
+                  Models are reached through the platform gateway only. Its
+                  address and key are set on the server, and the gateway maps
+                  these model names to real models.
                 </p>
 
                 <Button
                   type="submit"
-                  disabled={
-                    isLoading ||
-                    !llmProvider ||
-                    !embedderProvider ||
-                    (!serverHasLlmKey && !llmApiKey)
-                  }
+                  disabled={isLoading || !llmProvider || !embedderProvider}
                   className="w-full"
                 >
                   {isLoading ? "Saving..." : "Save & Continue"}

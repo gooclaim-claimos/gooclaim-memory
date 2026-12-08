@@ -1,4 +1,7 @@
-name: mem0-dev
+# GOOCLAIM DEVIATION: the live stack's project name — its containers are gooclaim-memory-*
+# and its database volume gooclaim-memory_postgres_db. 🔴 It was `mem0-dev`: a plain
+# `docker compose up` made a NEW project with an EMPTY database (independent check).
+name: gooclaim-memory
 
 services:
   mem0:
@@ -13,8 +16,9 @@ services:
     # conversation memory down until someone ran `docker start` by hand (2026-10-28).
     restart: unless-stopped
     # GOOCLAIM DEVIATION: published on the box's loopback only (MEM0_BIND, default 127.0.0.1)
-    # — the reverse proxy on the box serves it over TLS; the memory MCP reaches it on the
-    # Docker network. 🔴 8888 was open on every interface, plain HTTP (MEMORY-02 L002).
+    # — the reverse proxy on the box serves it over TLS (proxy to 127.0.0.1:8888); the memory
+    # MCP reaches it through its MEMORY_API_URL (the TLS address). 🔴 8888 was open on every
+    # interface, plain HTTP (MEMORY-02 L002).
     ports:
       - "${MEM0_BIND:-127.0.0.1}:8888:8000"
     env_file:

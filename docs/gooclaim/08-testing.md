@@ -25,7 +25,9 @@ Upstream's tests that cover the server Gooclaim runs, also in `tests/`:
 | `tests/test_server_params.py` | Request parameters passed through to `mem0.Memory` |
 | `tests/test_api_keys_router.py` | `/api-keys` router |
 
-They patch `Memory.from_config`, so they need no Postgres or model access.
+They patch `Memory.from_config`, so they need no Postgres or model access, but the server
+refuses to start without its environment: set `JWT_SECRET`, `OPENAI_BASE_URL` and
+`MEM0_GATEWAY_USER` when you run them.
 
 ## Running
 

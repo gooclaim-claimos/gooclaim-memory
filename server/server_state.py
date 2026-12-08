@@ -78,7 +78,11 @@ def initialize_state(default_config: Dict[str, Any]) -> None:
     global _current_config, _memory_instance
     with _state_lock:
         _current_config = deepcopy(default_config)
-        overrides = gateway_safe_overrides(_load_overrides())
+        stored = _load_overrides()
+        overrides = gateway_safe_overrides(stored)
+        if overrides != stored:
+            # 🔴 A skipped override stayed stored and came back with the next POST /configure.
+            _save_overrides(overrides)
         if overrides:
             _current_config = _merge_config(_current_config, overrides)
         _memory_instance = Memory.from_config(_current_config)

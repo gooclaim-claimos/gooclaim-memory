@@ -27,7 +27,7 @@ not here. The embedding model must produce 1536 dimensions (the pgvector default
 
 | Variable | Default | Required | Read in |
 |---|---|---|---|
-| `JWT_SECRET` | empty | yes | `server/auth.py:15`; startup raises without it (`server/main.py:89-93`) |
+| `JWT_SECRET` | empty | yes | `server/auth.py:15`; startup raises without it (`server/main.py`) |
 | `ADMIN_API_KEY` | empty | yes for Gooclaim | `server/auth.py:19`; under 16 characters logs a warning |
 | `AUTH_DISABLED` | false | no | `server/auth.py:20`; `1/true/yes/on` opens every route |
 

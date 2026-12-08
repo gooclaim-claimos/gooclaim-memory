@@ -33,7 +33,6 @@ export default function ConfigurationPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [llmProvider, setLlmProvider] = useState("");
   const [llmModel, setLlmModel] = useState("");
-  const [llmApiKey, setLlmApiKey] = useState("");
   const [embedderProvider, setEmbedderProvider] = useState("");
   const [embedderModel, setEmbedderModel] = useState("");
 
@@ -74,7 +73,6 @@ export default function ConfigurationPage() {
       const llm = buildProviderConfig({
         provider: llmProvider,
         model: llmModel,
-        apiKey: llmApiKey,
       });
       const embedder = buildProviderConfig({
         provider: embedderProvider,
@@ -152,16 +150,6 @@ export default function ConfigurationPage() {
               />
             </div>
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">API Key</Label>
-            <Input
-              type="password"
-              placeholder="sk-..."
-              value={llmApiKey}
-              onChange={(e) => setLlmApiKey(e.target.value)}
-              disabled={!isAdmin}
-            />
-          </div>
         </CardContent>
       </Card>
 
@@ -204,17 +192,9 @@ export default function ConfigurationPage() {
       </Card>
 
       <p className="text-xs text-onSurface-default-tertiary">
-        Need another provider? Install its Python package, rebuild the image,
-        and extend the bundled list. See the{" "}
-        <a
-          href="https://docs.mem0.ai/open-source/setup#supported-providers"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline underline-offset-4 hover:text-onSurface-default-primary"
-        >
-          setup guide
-        </a>
-        .
+        Models are reached through the platform gateway only. Its address and
+        key are set on the server, and the gateway maps these model names to
+        real models.
       </p>
 
       {isAdmin && (

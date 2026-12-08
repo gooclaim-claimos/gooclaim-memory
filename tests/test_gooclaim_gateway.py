@@ -64,6 +64,8 @@ def test_a_blank_user_is_no_user(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_server_refuses_to_start_without_the_user_or_with_a_provider_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://gateway.test/v1")
+    monkeypatch.delenv("OPENAI_API_BASE", raising=False)
     monkeypatch.delenv(GATEWAY_USER_ENV, raising=False)
     with pytest.raises(RuntimeError, match=GATEWAY_USER_ENV):
         gateway_policy.check_environment()
@@ -98,3 +100,35 @@ def test_a_stored_override_that_leaves_the_gateway_is_not_applied() -> None:
         {"llm": {"provider": "anthropic"}, "embedder": {"config": {"model": "memory.embed"}}, "version": "v1.1"}
     )
     assert kept == {"embedder": {"config": {"model": "memory.embed"}}, "version": "v1.1"}
+
+
+def test_the_server_refuses_to_start_without_the_gateway_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(GATEWAY_USER_ENV, "system")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="OPENAI_BASE_URL"):
+        gateway_policy.check_environment()
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://gateway.test/v1")
+    monkeypatch.setenv("OPENAI_API_BASE", "https://api.openai.com/v1")
+    with pytest.raises(RuntimeError, match="OPENAI_API_BASE"):
+        gateway_policy.check_environment()
+
+
+def test_an_empty_provider_key_is_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(GATEWAY_USER_ENV, "system")
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://gateway.test/v1")
+    monkeypatch.delenv("OPENAI_API_BASE", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    gateway_policy.check_environment()
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"reranker": {"provider": "llm_reranker", "config": {"api_key": "sk-direct"}}},
+        {"reranker": {"provider": "openai", "config": {"llm": {"config": {"openai_base_url": "https://x"}}}}},
+        {"llm": {"provider": "openai", "config": {"nested": {"base_url": "https://x"}}}},
+    ],
+)
+def test_a_nested_or_reranker_way_around_the_gateway_is_refused(override: dict[str, Any]) -> None:
+    with pytest.raises(gateway_policy.OutsideGateway):
+        gateway_policy.refuse_outside_gateway(override)

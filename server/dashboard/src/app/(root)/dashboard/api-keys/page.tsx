@@ -202,7 +202,6 @@ export default function ApiKeysPage() {
         </Dialog>
       </div>
 
-
       {isLoading ? (
         <TableSkeleton rows={3} columns={4} />
       ) : keys.length === 0 ? (

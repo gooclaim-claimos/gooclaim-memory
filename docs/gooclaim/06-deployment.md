@@ -23,9 +23,9 @@ running container for provider keys.
    rebuild. The `mem0` service waits for Postgres, then runs `alembic upgrade head` before
    uvicorn, so app-database migrations apply on start.
 5. Verify (see [07-operations](07-operations.md)): `docker compose ps` shows the API
-   healthy (its healthcheck calls `GET /health`), `GET /configure` shows the gateway base
-   URL and the task names `memory.extract` / `memory.embed`, and the memory MCP's `/ready`
-   is healthy.
+   healthy (its healthcheck calls `GET /health`), `GET /configure` shows the task names
+   `memory.extract` / `memory.embed` (the gateway's address is read from the environment,
+   so it is not in the configuration), and the memory MCP's `/ready` is healthy.
 
 ## Required environment on dev
 
@@ -36,8 +36,22 @@ running container for provider keys.
 dashboard and API addresses. Compose passes these from `server/.env`.
 
 Defaults that need nothing: `MEM0_TELEMETRY` (`false`), `NEXT_PUBLIC_INSTANCE_NAME`
-(`Gooclaim Memory`), `MEM0_BIND` (`127.0.0.1`). No provider key may be set: the server
-refuses to start with one.
+(`Gooclaim Memory`), `MEM0_BIND` (`127.0.0.1`). The server refuses to start without
+`OPENAI_BASE_URL` or `MEM0_GATEWAY_USER`, with `OPENAI_API_BASE` set to another address,
+or with any provider key set to a non-empty value.
+
+## Before the first deploy of this layout
+
+- The compose project is `gooclaim-memory` (in the file), the live stack's own name, so
+  `docker compose up` reuses its containers and database volume. Check that no override
+  file on the instance publishes ports or mounts `server/` again.
+- The reverse proxy must proxy to `127.0.0.1:8888` (API) and `127.0.0.1:3000`
+  (dashboard): both are published on the loopback only.
+- The memory MCP's `MEMORY_API_URL` must be the API's TLS address (a container on another
+  network, or another host, cannot reach the loopback).
+- In `server/.env`: remove any provider key; set `OPENAI_BASE_URL`.
+- Read `settings.config_overrides` in the `mem0_app` database: a stored model or embedder
+  override that names another provider or carries a key is dropped at start.
 
 ## Network
 

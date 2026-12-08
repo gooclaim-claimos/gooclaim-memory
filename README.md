@@ -177,7 +177,7 @@ Read with `os.environ` in `server/main.py`, `server/auth.py`, `server/db.py`,
 | `MEM0_GATEWAY_USER` | `system` (compose) | yes | Sent as `user` on every model call; startup fails without it |
 | `MEM0_DEFAULT_LLM_MODEL` | `gpt-4.1-nano-2025-04-14` (code); sample `memory.extract` | set it | Gateway task name; the Console maps it to a model |
 | `MEM0_DEFAULT_EMBEDDER_MODEL` | `text-embedding-3-small` (code); sample `memory.embed` | set it | Gateway task name; the model must produce 1536 dimensions (pgvector default) |
-| `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `AZURE_OPENAI_API_KEY` | unset | must stay unset | Startup fails if any is set |
+| `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `AZURE_OPENAI_API_KEY` | unset | must stay unset | Startup fails if any is set to a non-empty value |
 | `JWT_SECRET` | empty | yes | Startup fails without it unless `AUTH_DISABLED` |
 | `ADMIN_API_KEY` | empty | yes for Gooclaim | The key the memory MCP sends as `X-API-Key` |
 | `AUTH_DISABLED` | false | no | Local development only |

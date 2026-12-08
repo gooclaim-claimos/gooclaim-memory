@@ -72,5 +72,6 @@ setup wizard's use-case text. Gooclaim environments leave it off.
   nothing (`tests/test_gooclaim_mem0_comes_from_this_repo.py`). Other dependencies are still
   version ranges, resolved at build time.
 - Compose runs the one image as built: no bind mount of `server/` and no `--reload`, so code
-  edited on the instance does not run until it is committed, reviewed and rebuilt.
+  edited on the instance does not run until the image is rebuilt; build from a clean
+  checkout of the reviewed commit, since the build reads the working tree.
 - A root `.dockerignore` keeps `.env` files, `.git` and `node_modules` out of the images.

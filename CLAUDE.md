@@ -39,8 +39,11 @@ and guarded by `tests/test_gooclaim_*.py`; an upstream merge must keep those tes
   sends `user=<MEM0_GATEWAY_USER>`; `openai` (the gateway) is the only provider;
   `POST /configure` refuses a provider change or an `api_key` / base-URL key (400); stored
   overrides that would leave the gateway are not applied at start; the server refuses to
-  start without `MEM0_GATEWAY_USER` or with a provider key in the env. No `anthropic` or
-  `google-generativeai` SDK.
+  start without `OPENAI_BASE_URL` or `MEM0_GATEWAY_USER`, with `OPENAI_API_BASE` elsewhere,
+  or with a provider key in the env; the reranker and nested configs are checked too. No
+  `anthropic` or `google-generativeai` SDK. No usage label is sent: memory's tasks are filed
+  as `other`, which is how the platform reads a call without one (gooclaim-shared
+  `ai_usage.read_label`), and its own gateway key names the service.
 - **Restart policy and database wait** (compose): every service `restart: unless-stopped`;
   the API waits for Postgres before `alembic upgrade head`.
 - **Loopback ports** (compose): API (8888) and dashboard (3000) published on
