@@ -31,6 +31,14 @@ def test_every_service_comes_back_after_a_reboot() -> None:
         assert "restart: unless-stopped" in _service(name), name
 
 
+def test_logs_are_rotated_and_the_database_image_cannot_change_by_itself() -> None:
+    """INFRA-15: 50 MB x 3 for each; a moved tag once meant another Debian under a live database."""
+    assert 'max-size: "50m"' in COMPOSE and 'max-file: "3"' in COMPOSE
+    for name in ("mem0", "postgres", "mem0-dashboard"):
+        assert "logging: *rotated" in _service(name), name
+    assert re.search(r"image: pgvector/pgvector:[\w.-]+-pg17-bookworm@sha256:[0-9a-f]{64}$", _service("postgres"), re.M)
+
+
 def test_the_api_waits_for_its_database_and_runs_the_reviewed_commit() -> None:
     api = _service("mem0")
     assert 'socket.create_connection((\\"postgres\\", 5432)' in api

@@ -85,7 +85,7 @@ mapping MCP  ──(recall precedent)────────▶   /v1/memory/* 
 |---|---|---|
 | API (FastAPI + uvicorn) | `server/main.py` | 8000 |
 | Dashboard (Next.js) | `server/dashboard/` | 3000 |
-| Postgres 17 + pgvector | image `pgvector/pgvector:pg17` | 5432 |
+| Postgres 17 + pgvector | image `pgvector/pgvector` for Postgres 17, by digest | 5432 |
 
 The API builds one `mem0.Memory` from `DEFAULT_CONFIG` (`server/main.py:119-138`):
 vector store `pgvector`, LLM provider `openai`, embedder provider `openai`. The OpenAI

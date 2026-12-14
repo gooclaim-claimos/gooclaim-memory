@@ -3,6 +3,14 @@
 # `docker compose up` made a NEW project with an EMPTY database (independent check).
 name: gooclaim-memory
 
+# GOOCLAIM DEVIATION: every container's log rotated, 50 MB x 3, the same as every container of ours on a box
+# (gooclaim-infra scripts/container_copy.py). 🔴 These grew without end (INFRA-15).
+x-logging: &rotated
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   mem0:
     build:
@@ -12,6 +20,7 @@ services:
       # mounted the checkout over /app with --reload, so server code edited on the box ran
       # unreviewed, and the libpq fix sat in an image nothing built (MEMORY-03 L012/L013).
       dockerfile: server/Dockerfile
+    logging: *rotated
     # Come back after a reboot. 🔴 It had no restart policy, so every EC2 start left
     # conversation memory down until someone ran `docker start` by hand (2026-10-28).
     restart: unless-stopped
@@ -58,7 +67,10 @@ services:
       - MEM0_GATEWAY_USER=${MEM0_GATEWAY_USER:-system}
 
   postgres:
-      image: pgvector/pgvector:pg17
+      # GOOCLAIM DEVIATION: tag and digest. 🔴 `pg17` moved by itself from pgvector 0.8 on Debian 12 to 1.0 on
+      # Debian 13, whose other sorting rules make the text indexes of a database made on 12 wrong (INFRA-15).
+      image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+      logging: *rotated
       restart: unless-stopped
       shm_size: "128mb"
       networks:
@@ -80,6 +92,7 @@ services:
 
   mem0-dashboard:
     build: ./dashboard
+    logging: *rotated
     restart: unless-stopped
     ports:
       - "${MEM0_BIND:-127.0.0.1}:3000:3000"

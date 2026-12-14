@@ -7,7 +7,7 @@ Defined in `server/docker-compose.yaml`:
 | Service | Build / image | Container port | Host port (compose) |
 |---|---|---|---|
 | `mem0` (API) | `server/Dockerfile`, context = repo root | 8000 | `${MEM0_BIND:-127.0.0.1}:8888` |
-| `postgres` | `pgvector/pgvector:pg17` | 5432 | not published |
+| `postgres` | `pgvector/pgvector` for Postgres 17, by digest | 5432 | not published |
 | `mem0-dashboard` | `server/dashboard/Dockerfile` | 3000 | `${MEM0_BIND:-127.0.0.1}:3000` |
 
 There is one API image, `server/Dockerfile`; compose builds it and runs it as built (no
