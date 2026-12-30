@@ -261,7 +261,12 @@ class PGVector(VectorStoreBase):
         Will also initialize vector search index if specified.
         """
         with self._get_cursor(commit=True) as cur:
-            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            # GOOCLAIM DEVIATION: asked for only when it is not there. Azure's Postgres refuses the statement itself to
+            # everybody but its administrator, IF NOT EXISTS or not (🔴 the test environment, 2026-12-30: every request
+            # answered 502 beside an extension the administrator had put in).
+            cur.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+            if not cur.fetchone():
+                cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
             cur.execute(
                 sql.SQL("""
                 CREATE TABLE IF NOT EXISTS {} (

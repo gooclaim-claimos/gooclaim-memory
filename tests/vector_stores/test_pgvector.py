@@ -16,6 +16,7 @@ class TestPGVector(unittest.TestCase):
         """Set up test fixtures."""
         self.mock_conn = MagicMock()
         self.mock_cursor = MagicMock()
+        self.mock_cursor.fetchone.return_value = None  # GOOCLAIM DEVIATION: no extension yet; it is asked first
         self.mock_conn.cursor.return_value = self.mock_cursor
         
         # Mock connection pool
