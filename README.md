@@ -65,6 +65,7 @@ Base: upstream `main` at `42cf18c` (2026-07-13). Gooclaim's changes:
 | **Health**: `GET /health` (liveness, no key) with a Docker healthcheck; the dashboard waits for the API to be healthy | `server/main.py`, `server/docker-compose.yaml` |
 | **Fixed app database**: `mem0_app`, no longer a setting | `server/db.py` |
 | **Branding**: OpenAPI title "Gooclaim Memory API"; dashboard branding; the "Cloud features (Pro)" nav, the mem0-cloud upsell pages (analytics, categories, export, webhooks) and their banners removed; the login page describes the mapping precedent | `server/main.py`, `server/dashboard/**` |
+| **The `vector` extension is asked for before it is made**: Azure's Postgres refuses `CREATE EXTENSION` to everybody but its administrator, also when it is there | `mem0/vector_stores/pgvector.py` (`create_col`) |
 | **Guard tests** for every deviation above (branding: only that the mem0-cloud upsell stays gone) | `tests/test_gooclaim_*.py` |
 | Fork notes | `GOOCLAIM-FORK.md` |
 
